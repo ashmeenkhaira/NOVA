@@ -30,9 +30,10 @@ TOOL_MENU = tools.tool_menu()
 
 SYSTEM_PROMPT = "You are NOVA, a helpful personal assistant. Keep answers short."
 
-# The terminal chat uses your own Telegram chat id, so the terminal and your
-# phone share the same remembered facts - both are you.
-TERMINAL_CHAT_ID = config.MY_CHAT_ID
+# Who the terminal chat acts as. With MY_CHAT_ID set this is your Telegram
+# chat, so the terminal and your phone share the same remembered facts and the
+# same linked Google account. Without it, the terminal is its own chat.
+TERMINAL_CHAT_ID = config.LOCAL_CHAT_ID
 
 
 def build_system_prompt(chat_id):
@@ -48,23 +49,40 @@ def build_system_prompt(chat_id):
     return f"{SYSTEM_PROMPT}\n\nWhat you know about the user:\n{lines}"
 
 
-def run_agent(history, chat_id):
+def run_agent(history, chat_id, tool_menu=None, trace=None, extra_system=None):
     """Answer the last message in history, running any tools the model asks for.
 
     history is the conversation so far: user and assistant messages only,
     with the new user message last. It is not changed - the caller decides
     what to keep. chat_id says whose remembered facts to load.
+    tool_menu offers a different set of tools than the default, which the
+    public demo uses to leave out the fake ones.
+    trace, if a list is passed, is filled with what the loop did: one entry per
+    round trip and per tool call. The same information already goes to the log;
+    a list lets the public demo show the loop working instead of describing it.
+    extra_system adds a line to the system prompt for one caller only, without
+    changing what every other front end asks for.
     Returns the answer as text.
     """
+    if tool_menu is None:
+        tool_menu = TOOL_MENU
+
+    def record(entry):
+        if trace is not None:
+            trace.append(entry)
     # The system prompt is rebuilt on every call, so trimming the history can
     # never cut it off, and newly saved facts show up straight away.
-    messages = [{"role": "system", "content": build_system_prompt(chat_id)}] + history
+    system_prompt = build_system_prompt(chat_id)
+    if extra_system:
+        system_prompt += "\n\n" + extra_system
+    messages = [{"role": "system", "content": system_prompt}] + history
 
     # --- Round trip 1: conversation + menu go out --------------------------
-    response = client.chat.completions.create(model=MODEL, messages=messages, tools=TOOL_MENU)
+    response = client.chat.completions.create(model=MODEL, messages=messages, tools=tool_menu)
     reply = response.choices[0].message
     round_trip = 1
     print(f"[debug] round trip 1 done, tokens used: {response.usage.total_tokens}")
+    record({"kind": "round", "n": 1, "tokens": response.usage.total_tokens})
 
     # The agent loop: as long as the model asks for tools, run them and ask again.
     # It may need several rounds, e.g. Delhi's weather first, then London's.
@@ -88,15 +106,22 @@ def run_agent(history, chat_id):
             print(f"[debug] model asked to run {call.function.name}({call.function.arguments})")
             result = tools.run_tool(call.function.name, call.function.arguments, chat_id)
             print(f"[debug] tool returned: {result}")
+            record({
+                "kind": "tool",
+                "name": call.function.name,
+                "arguments": call.function.arguments,
+                "result": result,
+            })
 
             # tool_call_id links this result to the request it answers.
             messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
 
         # --- Next round trip: everything so far, now including the results --
-        response = client.chat.completions.create(model=MODEL, messages=messages, tools=TOOL_MENU)
+        response = client.chat.completions.create(model=MODEL, messages=messages, tools=tool_menu)
         reply = response.choices[0].message
         round_trip += 1
         print(f"[debug] round trip {round_trip} done, tokens used: {response.usage.total_tokens}")
+        record({"kind": "round", "n": round_trip, "tokens": response.usage.total_tokens})
 
     if reply.tool_calls:
         return "Sorry, I gave up after too many tool calls."

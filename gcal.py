@@ -81,4 +81,4 @@ def create_event(chat_id, title, start, end):
 if __name__ == "__main__":
     tomorrow = (date.today() + timedelta(days=1)).isoformat()
     print(f"Events for tomorrow ({tomorrow}):")
-    print(get_events(config.MY_CHAT_ID, tomorrow, tomorrow))
+    print(get_events(config.LOCAL_CHAT_ID, tomorrow, tomorrow))

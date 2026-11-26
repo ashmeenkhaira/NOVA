@@ -63,3 +63,16 @@ def delete_fact(chat_id, fact_id):
     conn.commit()
     conn.close()
     return cursor.rowcount > 0
+
+
+def forget_chat(chat_id):
+    """Delete every fact belonging to one chat. Returns how many were deleted.
+
+    Used to clean up after a throwaway demo chat, so the database does not
+    fill up with facts nobody will ever read again.
+    """
+    conn = connect()
+    cursor = conn.execute("DELETE FROM memories WHERE chat_id = ?", (chat_id,))
+    conn.commit()
+    conn.close()
+    return cursor.rowcount

@@ -191,6 +191,20 @@ async def forget(update, context):
 
 
 def main():
+    # The token is optional in config.py, because only this file needs it. The
+    # check belongs here, where the need is real, and says what else still works
+    # rather than just reporting a missing key.
+    if not config.TELEGRAM_BOT_TOKEN:
+        raise SystemExit(
+            "TELEGRAM_BOT_TOKEN is not set, so there is no bot to run.\n"
+            "Add it to .env - create a bot with @BotFather on Telegram to get one.\n"
+            "\n"
+            "You do not need it for everything else:\n"
+            "  python agent.py      chat with NOVA in this terminal\n"
+            "  python webapp.py     the HTTP API and Google sign-in\n"
+            "  python mcp_server.py the tools over MCP"
+        )
+
     # The Application is the library's engine: it polls Telegram and hands
     # each new message to the matching handler below.
     # concurrent_updates: handle a new message (e.g. /memories) while another
@@ -206,11 +220,12 @@ def main():
     app.add_handler(CommandHandler("connect", connect))
     app.add_handler(CommandHandler("disconnect", disconnect))
 
-    # The callback server runs in a thread beside the bot, so Google can hand
-    # back the sign-in of anyone who taps a /connect link.
-    if google_auth.web_linking_available():
-        webapp.start_in_background()
-    else:
+    # The web server runs in a thread beside the bot. It serves the public page
+    # and the sandbox demo, and - only if a web OAuth client exists - the page
+    # Google hands people back to after they tap a /connect link. The page does
+    # not depend on Google being set up, so it starts either way.
+    webapp.start_in_background()
+    if not google_auth.web_linking_available():
         print("[debug] no credentials_web.json - /connect will ask the owner to link by hand")
 
     print("Bot is running. Message it on Telegram. Press Ctrl+C to stop.")

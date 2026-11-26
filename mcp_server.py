@@ -49,7 +49,7 @@ def run_quietly(name, arguments):
     with contextlib.redirect_stdout(sys.stderr):
         # The MCP server runs on the owner's own machine, like the terminal
         # chat, so it acts as the owner.
-        return tools.run_tool(name, json.dumps(arguments or {}), config.MY_CHAT_ID)
+        return tools.run_tool(name, json.dumps(arguments or {}), config.LOCAL_CHAT_ID)
 
 
 async def call_tool(ctx, params):

@@ -117,4 +117,4 @@ def create_draft(chat_id, to, subject, body):
 
 
 if __name__ == "__main__":
-    print(search_emails(config.MY_CHAT_ID, "in:inbox"))
+    print(search_emails(config.LOCAL_CHAT_ID, "in:inbox"))
