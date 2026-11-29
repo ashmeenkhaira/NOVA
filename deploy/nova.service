@@ -25,6 +25,11 @@ Environment=NOVA_HEADLESS=1
 Environment=TZ=Asia/Kolkata
 # Print logs straight away instead of buffering them (see: journalctl -u nova -f).
 Environment=PYTHONUNBUFFERED=1
+# Port 80 is privileged, and this service runs as a normal user. This grants the
+# one capability needed to bind it - not root, just permission to open the port.
+# Only needed if you set OAUTH_PORT=80; harmless otherwise.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 Restart=always
 RestartSec=10
 

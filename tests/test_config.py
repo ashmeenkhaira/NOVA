@@ -7,7 +7,6 @@ tests pin that it stays optional.
 """
 import pytest
 
-import accounts
 import config
 import demo
 
@@ -29,13 +28,12 @@ def test_a_chat_id_that_is_not_a_number_fails_loudly():
         config.resolve_chat_ids("not-a-number")
 
 
-def test_the_default_cannot_be_mistaken_for_a_demo_or_a_web_account():
-    """Four identity spaces share one integer column. They must not overlap."""
+def test_the_default_cannot_be_mistaken_for_a_demo_chat():
+    """Three identity spaces share one integer column. They must not overlap."""
     default = config.LOCAL_CHAT_ID_DEFAULT
 
-    assert default < 0                                   # never a Telegram user id
-    assert default > demo.DEMO_CHAT_ID_BASE              # clear of the sandboxes
-    assert not accounts.is_web_account(default)          # clear of web accounts
+    assert default < 0                          # never a Telegram user id
+    assert default > demo.DEMO_CHAT_ID_BASE     # clear of the sandboxes
 
 
 def test_a_missing_chat_id_does_not_import_the_legacy_token(monkeypatch, tmp_path):

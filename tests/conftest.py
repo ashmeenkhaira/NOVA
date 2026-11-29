@@ -26,14 +26,12 @@ FRIEND = 222
 @pytest.fixture(autouse=True)
 def temp_database(tmp_path, monkeypatch):
     """Every test gets its own empty database, and never sees the real token.json."""
-    import accounts
     import google_auth
     import memory
-    import sessions
     import tokens
 
     # Every module points at the same one file, so patch each of them.
-    for module in (memory, tokens, accounts, sessions):
+    for module in (memory, tokens):
         monkeypatch.setattr(module, "DB_FILE", tmp_path / "test.db")
 
     # Otherwise the owner's real token.json would be imported into the test

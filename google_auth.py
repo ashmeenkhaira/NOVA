@@ -15,7 +15,6 @@ from pathlib import Path
 
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
-from google.oauth2 import id_token
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow, InstalledAppFlow
 
@@ -33,16 +32,11 @@ SCOPES = [
     "https://www.googleapis.com/auth/gmail.compose",
 ]
 
-# Signing in asks for none of that. These three only say who someone is, and
-# Google classes them as non-sensitive: no verification, no cap on how many
-# people can use them, no "unverified app" warning.
-#
-# The scopes above are a different matter. calendar.events is sensitive and
+# These are the scopes /connect asks for. calendar.events is sensitive and
 # gmail.readonly is restricted - the latter needs a yearly paid security
-# assessment before anyone outside the test-user list may grant it. Keeping
-# the two apart is why anyone can sign in today while connecting data is a
-# separate, later question. Authentication is not authorization.
-IDENTITY_SCOPES = ["openid", "email", "profile"]
+# assessment before anyone outside the test-user list may grant it. That is why
+# calendar and Gmail are for accounts added as test users, and everyone else
+# gets the agent without them.
 
 # The old single-user token file. Still read once, to carry an existing
 # sign-in into the database; new tokens are never written here.
@@ -76,63 +70,16 @@ def web_linking_available():
     return config.GOOGLE_WEB_CREDENTIALS_FILE.exists()
 
 
-def _web_client_id():
-    """The Web application client's id, needed to check an ID token is meant for us."""
-    data = json.loads(config.GOOGLE_WEB_CREDENTIALS_FILE.read_text())
-    return (data.get("web") or data.get("installed"))["client_id"]
-
-
-def _web_flow(state=None, scopes=None):
-    """The OAuth conversation with Google, for the hosted sign-in flow."""
+def _web_flow(state=None):
+    """The OAuth conversation with Google, for the /connect link."""
     return Flow.from_client_secrets_file(
         str(config.GOOGLE_WEB_CREDENTIALS_FILE),
-        scopes=scopes or SCOPES,
+        scopes=SCOPES,
         redirect_uri=config.PUBLIC_BASE_URL + CALLBACK_PATH,
         state=state,
     )
 
 
-# --- Signing in (identity only) ---------------------------------------------
-
-def build_signin_url(state):
-    """The Google URL for someone signing in to the web page.
-
-    No offline access and no forced consent: we are not storing a token for
-    later, only reading who this is, once. Asking for a refresh token we would
-    never use would be asking for more than the job needs.
-    """
-    url, _ = _web_flow(state, scopes=IDENTITY_SCOPES).authorization_url(
-        # The library defaults to offline, which asks Google for a refresh token.
-        # Signing in reads who someone is once and never acts for them later, so
-        # a refresh token would be a credential we hold and have no use for.
-        access_type="online",
-        prompt="select_account",
-    )
-    return url
-
-
-def exchange_signin_code(state, code):
-    """Swap the one-time code for a verified identity.
-
-    Returns {"sub", "email", "name", "picture"}.
-
-    The ID token is a JWT from Google, and verify_oauth2_token checks its
-    signature against Google's published keys, its expiry, its issuer, and that
-    its audience is this client. Reading the claims without that check would
-    accept a token minted by anyone, or one issued for a different app.
-    """
-    flow = _web_flow(state, scopes=IDENTITY_SCOPES)
-    flow.fetch_token(code=code)
-
-    claims = id_token.verify_oauth2_token(
-        flow.credentials.id_token, Request(), _web_client_id()
-    )
-    return {
-        "sub": claims["sub"],
-        "email": claims.get("email"),
-        "name": claims.get("name"),
-        "picture": claims.get("picture"),
-    }
 
 
 # --- Connecting data (calendar and Gmail) -----------------------------------

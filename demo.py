@@ -44,8 +44,7 @@ PLAIN_TEXT_ONLY = (
 MAX_HISTORY = 20            # messages kept per demo chat, as in bot.py
 DEMO_IDLE_MINUTES = 30      # a silent session is forgotten after this
 MAX_SESSIONS = 500          # refuse new sessions beyond this, to bound memory
-PER_IP_DAILY = 15           # messages one anonymous address may send in a day
-PER_ACCOUNT_DAILY = 60      # more for someone who signed in: they are identifiable
+PER_IP_DAILY = 15           # messages one address may send in a day
 GLOBAL_DAILY = 400          # messages the demo answers in a day, in total
 
 STARTED_AT = datetime.now(timezone.utc)
@@ -58,13 +57,12 @@ _lock = threading.Lock()
 _sessions = {}
 _next_chat_id = DEMO_CHAT_ID_BASE
 
-# Recent messages, keyed by whichever integer identifies the chat: a sandbox id
-# for anonymous visitors, an account id for someone signed in. Held in memory,
-# like bot.py's, so a restart clears it. Saved facts are the part that lasts.
+# Recent messages, keyed by sandbox chat id. Held in memory, like bot.py's, so
+# a restart clears it.
 _histories = {}
 
 # One day's counting, dropped at midnight UTC.
-_usage = {"date": None, "total": 0, "by_ip": {}, "by_account": {}}
+_usage = {"date": None, "total": 0, "by_ip": {}}
 
 _messages_served = 0
 
@@ -116,7 +114,6 @@ def _roll_day_if_needed():
         _usage["date"] = today
         _usage["total"] = 0
         _usage["by_ip"] = {}
-        _usage["by_account"] = {}
 
 
 def _expire_idle():
@@ -157,42 +154,14 @@ def _check_quota(ip):
                 "The code and the full write-up are on GitHub.")
 
     if _usage["by_ip"].get(ip, 0) >= PER_IP_DAILY:
-        return (f"That is {PER_IP_DAILY} messages, which is the limit for a visitor who has not "
-                "signed in. Sign in with Google for more, and for memory that follows you.")
-
-    return None
-
-
-def _check_account_quota(account_id):
-    """The same, for someone signed in. Caller holds the lock.
-
-    Counted per account rather than per address, because the account is the
-    thing we actually know: one person on three devices is one account, and
-    changing address does not reset anything.
-    """
-    _roll_day_if_needed()
-
-    if _usage["total"] >= GLOBAL_DAILY:
-        return ("NOVA has used up today's quota - it runs on a free API tier. "
+        return (f"That is {PER_IP_DAILY} messages, which is today's limit for one visitor. "
                 "The code and the full write-up are on GitHub.")
 
-    if _usage["by_account"].get(account_id, 0) >= PER_ACCOUNT_DAILY:
-        return f"That is {PER_ACCOUNT_DAILY} messages today, which is the daily limit per account."
-
     return None
 
 
-def ask(session_id, text, ip, account_id=None):
+def ask(session_id, text, ip):
     """Answer one message. Returns (answer, error) - one of them is None.
-
-    account_id identifies someone who has signed in with Google; their chat is
-    their account, so their remembered facts follow them between devices and
-    survive a restart. Without it this is an anonymous sandbox keyed by
-    session_id, thrown away when it goes quiet.
-
-    Both paths run the same loop, the same registry and the same approval gate.
-    The only difference is which integer identifies the chat - which is exactly
-    the property that let the web front end exist at all.
 
     answer is {"reply": text, "trace": [...]}, where trace is what the agent loop
     did to produce it: the round trips and every tool call with its arguments and
@@ -208,24 +177,18 @@ def ask(session_id, text, ip, account_id=None):
         return None, "That is longer than the demo allows. Try a shorter message."
 
     with _lock:
-        if account_id is not None:
-            chat_id = account_id
-            quota_error = _check_account_quota(account_id)
-        else:
-            session = _sessions.get(session_id)
-            if session is None:
-                return None, "This demo session has expired. Reload the page to start a new one."
-            session["last_seen"] = datetime.now(timezone.utc)
-            chat_id = session["chat_id"]
-            quota_error = _check_quota(ip)
+        session = _sessions.get(session_id)
+        if session is None:
+            return None, "This demo session has expired. Reload the page to start a new one."
+        session["last_seen"] = datetime.now(timezone.utc)
+        chat_id = session["chat_id"]
 
+        quota_error = _check_quota(ip)
         if quota_error:
             return None, quota_error
 
         _usage["total"] += 1
         _usage["by_ip"][ip] = _usage["by_ip"].get(ip, 0) + 1
-        if account_id is not None:
-            _usage["by_account"][account_id] = _usage["by_account"].get(account_id, 0) + 1
 
         history = _histories.setdefault(chat_id, [])
 

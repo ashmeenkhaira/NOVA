@@ -7,8 +7,6 @@ The agent loop, tool registry, memory and approval gate are written from scratch
 Python. No LangChain, no agent framework — so every token in the context window is one
 I can account for.
 
-`2,529 lines` · `16 modules` · `99 offline tests` · `0 agent frameworks`
-
 <!-- Put the recording at docs/demo.gif (see docs/DEMO.md), then uncomment:
 ![NOVA proposing a calendar event and creating it only after the user replies yes](docs/demo.gif) -->
 
@@ -108,9 +106,12 @@ flowchart TD
 - **Memory:** short-term is the per-chat history, trimmed to 20 messages. Long-term is
   facts in SQLite, saved by the model itself via `remember_fact` and loaded into the
   system prompt every message.
-- **Identity:** on Telegram it comes from the transport; on the web from a server-side
-  session cookie, keyed to Google's `sub` claim rather than an email address (emails get
-  reassigned). Neither can be set by the model or by a request body.
+- **Identity:** on Telegram the `chat_id` comes from the transport; in the browser each
+  visitor gets a throwaway sandbox id. Neither can be set by the model or by a request
+  body, so nothing in a conversation can name someone else's chat.
+- **The web page** (`webapp.py`, `static/`): the same agent in a browser, no sign-up. A
+  sandbox has no Google account attached, so the calendar and Gmail tools refuse — which
+  is the access rule working in public.
 - **MCP** (`mcp_server.py`): the same registry exposed as an MCP server, so Claude Code or
   any MCP client can use NOVA's tools.
 
@@ -173,9 +174,6 @@ the safety layer doing their jobs.
 - **Access follows the linked account, not ownership.** Every calendar and Gmail tool acts
   as the Google account linked to the asking chat, and refuses a chat that has linked none.
   Owning the bot grants no access to anyone else's data; the owner is not special.
-- **Authentication is not authorization.** Signing in on the web asks only for
-  `openid email profile`. Calendar and Gmail are a separate, later consent — which is both
-  least privilege and the only workable answer to Google's restricted-scope rules.
 - **Least privilege:** `gmail.readonly` to read; drafts are never sent (no send code path
   exists). Calendar scope is limited to events.
 - **Secrets never reach git:** keys live in `.env`. `credentials*.json`, `token.json` and
@@ -191,15 +189,15 @@ the safety layer doing their jobs.
 | `approvals.py` | the confirmation step for write actions |
 | `memory.py` | SQLite store of facts per chat |
 | `tokens.py` | SQLite store of one Google token per chat |
-| `accounts.py` / `sessions.py` | web accounts and server-side session cookies |
-| `google_auth.py` | OAuth: scopes, token refresh, sign-in and account-linking flows |
+| `google_auth.py` | OAuth: scopes, token refresh, and the account-linking flow |
 | `links.py` | single-use, expiring `state` values for the trip to Google |
-| `webapp.py` | the HTTP API and the OAuth callback |
+| `webapp.py` | the web page, the HTTP API and the OAuth callback |
+| `static/` | the landing page, and the chat box on it |
 | `demo.py` | the chat API's conversations, isolation and rate limits |
 | `gcal.py` / `gmail.py` | Google Calendar and Gmail API calls |
 | `mcp_server.py` | the tools as an MCP server |
 | `config.py` | loads `.env`; one required setting, the rest checked where they are used |
-| `tests/` | 99 offline tests (`python -m pytest`) |
+| `tests/` | 82 offline tests (`python -m pytest`) |
 | `deploy/` | systemd service and VM guide |
 
 ## Setup
@@ -223,7 +221,7 @@ checked where it is used rather than at import:
 | `TELEGRAM_BOT_TOKEN` | `bot.py` | `bot.py` says so and names what still works; every other entry point runs |
 | `MY_CHAT_ID` | nothing | local tools get their own identity instead of sharing your Telegram chat's |
 | `GOOGLE_CREDENTIALS_FILE` | calendar · Gmail | those tools report that no account is linked |
-| `GOOGLE_WEB_CREDENTIALS_FILE` · `PUBLIC_BASE_URL` | `/connect`, web sign-in | the feature is simply off |
+| `GOOGLE_WEB_CREDENTIALS_FILE` · `PUBLIC_BASE_URL` | `/connect` | the feature is simply off |
 
 **Telegram (optional):** create a bot with @BotFather and put its token in `.env`.
 
@@ -246,8 +244,8 @@ simply off.
 ```powershell
 python agent.py        # chat in the terminal - needs only the Groq key
 python bot.py          # the Telegram bot, with the HTTP API beside it
-python webapp.py       # the HTTP API and the OAuth callback on their own
-python -m pytest       # 99 tests, no network, no real data
+python webapp.py       # the web page and HTTP API on their own, at localhost:8000
+python -m pytest       # 82 tests, no network, no real data
 ```
 
 ```powershell
@@ -260,16 +258,16 @@ Deployment: see [deploy/DEPLOY.md](deploy/DEPLOY.md) — a free Linux VM as a sy
 
 I'd rather you read these from me than find them yourself.
 
-- Google sign-in expires every 7 days while the Cloud app is in Testing mode, and
+- The Google link expires every 7 days while the Cloud app is in Testing mode, and
   `gmail.readonly` is a **restricted** scope: letting the public connect their inbox needs
-  a verified app and a paid annual security assessment. Sign-in works for anyone; data
-  access does not.
+  a verified app and a paid annual security assessment. So calendar and Gmail are for
+  accounts I add as test users; everyone else gets the agent without them.
 - Every saved fact is sent with every message. Fine for hundreds; beyond that it needs
   embeddings and top-k retrieval, plus a write path that dedups and resolves contradictions.
 - Conversation history and pending approvals live in memory, so a restart clears them.
-  Facts, tokens, accounts and sessions are on disk.
+  Facts and Google tokens are on disk.
 - Google tokens are stored as plain text. Acceptable for a single owner on a machine only
-  they can reach; the column needs encrypting before strangers link accounts.
+  they can reach; the column needs encrypting before it holds other people's tokens.
 - Only one write action can wait for approval per chat, and it never expires.
 - `search_web` output is not labelled untrusted, unlike email. That is an inconsistency,
   not a decision.

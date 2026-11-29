@@ -54,7 +54,7 @@ Console → search **Compute Engine** → **Enable** the API (first time only) �
 | Machine type | E2 → **e2-micro** | the free size |
 | Boot disk → Change | **Ubuntu 24.04 LTS (x86/64)** | |
 | Boot disk type | **Standard persistent disk**, 30 GB | the default "Balanced" disk is **not** free |
-| Firewall | leave HTTP / HTTPS **unticked** | the bot only connects outwards |
+| Firewall | tick **Allow HTTP traffic** | so the landing page is reachable; leave HTTPS unticked until you have a domain |
 
 Click **Create**. The cost estimate on the page may not show the free-tier
 discount - your budget alert is the real check.
@@ -122,6 +122,45 @@ journalctl -u nova -f        # live logs - message the bot and watch (Ctrl+C to 
 ```
 
 Then message the bot from your phone, and ask "what time is it?" to confirm the timezone.
+
+## 9. Make the landing page public
+
+The bot already serves the page - `bot.py` starts the web server in a thread. By
+default it listens on `127.0.0.1`, which means the server only, so two settings
+in `.env` open it up. Use the VM's **external IP** from the VM list:
+
+```bash
+cd ~/nova
+echo 'WEB_HOST=0.0.0.0'                        >> .env
+echo 'OAUTH_PORT=80'                           >> .env
+echo 'PUBLIC_BASE_URL=http://YOUR_EXTERNAL_IP' >> .env
+sudo systemctl restart nova
+```
+
+`OAUTH_PORT=80` matters: the default is 8000, but the firewall rule you ticked
+opens 80, so on 8000 the page would be unreachable from outside. Port 80 is
+privileged and the service runs as a normal user, which is why the unit file
+grants `CAP_NET_BIND_SERVICE` - one capability, not root.
+
+Then open `http://YOUR_EXTERNAL_IP` in a browser. You should get the landing
+page, and the chat box on it should answer.
+
+What works over plain HTTP and what does not:
+
+| | |
+|---|---|
+| The page loads | yes |
+| The chat box answers | yes - it needs only `GROQ_API_KEY` |
+| `/connect` from Telegram | **no.** Google refuses to redirect to a plain-HTTP address other than localhost |
+
+Nothing on the landing page depends on that, so the link you send people works
+either way. `/connect` is how *you* attach your own Google account, and it needs
+a domain name and HTTPS - a reverse proxy such as Caddy gets a certificate
+automatically. Then set `PUBLIC_BASE_URL` to the `https://` address, add
+`<that address>/connected` as an authorised redirect URI on the **Web
+application** OAuth client, upload `credentials_web.json`, and set
+`TRUST_PROXY=true` so the demo's rate limits count the real visitor rather than
+the proxy.
 
 ## Everyday operations
 

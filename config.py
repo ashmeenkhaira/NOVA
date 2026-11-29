@@ -65,8 +65,8 @@ TELEGRAM_BOT_TOKEN = optional("TELEGRAM_BOT_TOKEN", None)
 # shares your phone's remembered facts and linked Google account. Leave it out
 # and local tools get an identity of their own, so NOVA runs for someone who has
 # not set up Telegram yet - a chat id is an obscure thing to demand up front.
-# Kept clear of the ranges demo.py (-7,000,000 down) and accounts.py
-# (-1,000,000,000 down) mint ids in, so the three can never be confused.
+# Kept clear of the range demo.py mints sandbox ids in (-7,000,000 down), so a
+# terminal chat and a sandbox can never be confused.
 LOCAL_CHAT_ID_DEFAULT = -5_000_000
 
 

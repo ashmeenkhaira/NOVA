@@ -80,7 +80,7 @@ def ask_with_forwarded_for(server, monkeypatch, forwarded):
     """POST one demo message and return the address demo.ask was given."""
     seen = []
 
-    def fake_ask(session_id, text, ip, account_id=None):
+    def fake_ask(session_id, text, ip):
         seen.append(ip)
         return {"reply": "ok", "trace": []}, None
 
@@ -111,3 +111,17 @@ def test_only_the_first_hop_of_the_forwarded_chain_is_used(server, monkeypatch):
     monkeypatch.setattr(config, "TRUST_PROXY", True)
 
     assert ask_with_forwarded_for(server, monkeypatch, "203.0.113.9, 10.0.0.1") == "203.0.113.9"
+
+
+# --- the landing page -------------------------------------------------------
+
+def test_the_landing_page_is_served_at_the_root(server):
+    status, _, text = get(server + "/")
+
+    assert status == 200
+    assert "NOVA" in text
+
+
+def test_a_url_cannot_climb_out_of_the_static_folder(server):
+    assert get(server + "/static/../.env")[0] == 404
+    assert get(server + "/static/nothing-here.css")[0] == 404
